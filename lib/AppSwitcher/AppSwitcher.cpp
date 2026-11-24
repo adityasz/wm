@@ -78,15 +78,20 @@ void AppSwitcher::load_config()
 	static auto shadow_offset  = CConfigValue<Config::VEC2>("decoration:shadow:offset");
 	static auto shadow_color =
 	    CConfigValue<Config::IComplexConfigValue>("decoration:shadow:color");
-	const auto  offset          = *shadow_offset;
+	auto        offset          = *shadow_offset;
 	const auto *shadow_gradient = static_cast<Config::CGradientValueData *>(shadow_color.ptr());
-	shadow                      = {
-	    .enabled = static_cast<bool>(*shadow_enabled),
+	auto        has_alpha =
+	    std::ranges::any_of(shadow_gradient->m_colors, [](const auto &c) { return c.a > 0.0; });
+	shadow = {
+	    .enabled = static_cast<bool>(*shadow_enabled)
+	               && *shadow_range > 0
+	               && *shadow_scale > 0.F
+	               && has_alpha,
 	    .sharp   = static_cast<bool>(*shadow_sharp),
 	    .range   = static_cast<int>(*shadow_range),
 	    .scale   = static_cast<float>(*shadow_scale),
 	    .offset  = {offset.x, offset.y},
-	    .color   = shadow_gradient->m_colors.front(),
+	    .color   = *shadow_gradient,
 	};
 
 	container_padding      = config.container_padding->value();
@@ -258,7 +263,7 @@ CBox AppSwitcher::get_shadow_box(
 	return box;
 }
 
-std::vector<CUniquePointer<IPassElement>> AppSwitcher::render()
+std::vector<CUniquePointer<IPassElement>> AppSwitcher::render(Render::CRenderContext &ctx)
 {
 	auto monitor = Desktop::focusState()->monitor();
 	if (!monitor) [[unlikely]] {
@@ -296,7 +301,7 @@ std::vector<CUniquePointer<IPassElement>> AppSwitcher::render()
 		elements.emplace_back(makeUnique<CTexPassElement>(std::move(data)));
 	};
 
-	if (shadow.enabled && shadow.range > 0 && shadow.scale > 0.F && shadow.color.a > 0.0) {
+	if (shadow.enabled) {
 		// TODO: cache for each monitor and recalc when monitor changes
 		auto shadow_box   = get_shadow_box(container_box, shadow, monitor->m_scale);
 		auto shadow_range = static_cast<int>(std::round(shadow.range * monitor->m_scale));
@@ -307,14 +312,21 @@ std::vector<CUniquePointer<IPassElement>> AppSwitcher::render()
 		if (shadow.sharp) {
 			CBorderPassElement::SBorderData data;
 			data.box        = shadow_box.copy().expand(-shadow_range);
-			data.grad1      = Config::CGradientValueData{shadow.color};
+			data.grad1      = shadow.color;
 			data.round      = shadow_round;
 			data.outerRound = shadow_round;
 			data.borderSize = shadow.range;
 			elements.emplace_back(makeUnique<CBorderPassElement>(std::move(data)));
 		} else {
 			g_pHyprRenderer->drawShadow(
-			    shadow_box, shadow_round, 2.F, shadow_range, shadow.color, 1.F
+			    ctx,
+			    shadow_box,
+			    shadow_round,
+			    2.F,
+			    shadow_range,
+			    shadow.color,
+			    1.F,
+			    Render::SWindowRenderPresentation{}
 			);
 		}
 	}

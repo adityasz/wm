@@ -18,6 +18,7 @@
 #define protected public
 #define private   public
 #include <hyprland/src/render/Renderer.hpp>
+#include <hyprland/src/render/scene/SceneSelection.hpp>
 #undef private
 #undef protected
 

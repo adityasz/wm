@@ -25,9 +25,9 @@ void register_listeners()
 	static auto key_press = Event::bus()->m_events.input.keyboard.key.listen(
 	    [](IKeyboard::SKeyEvent e, Event::SCallbackInfo &i) { window_manager->on_key_press(e, i); }
 	);
-	static auto render = Event::bus()->m_events.render.stage.listen([](eRenderStage s) {
-		window_manager->render_app_switcher(s);
-	});
+	static auto render = Event::bus()->m_events.render.stage.listen(
+	    [](const Event::SRenderStageEvent &s) { window_manager->render_app_switcher(s); }
+	);
 	static auto config_reloaded =
 	    Event::bus()->m_events.config.reloaded.listen([]() { window_manager->reset_config(); });
 }

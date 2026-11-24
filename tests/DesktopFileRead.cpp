@@ -54,12 +54,12 @@ Icon=kitty
         },
     },
     {"Spaces",
-     R"([Desktop Entry]
+	 R"([Desktop Entry]
 StartupWMClass =no way
 Name = terrible name
 Icon= eye candy
 )",
-     {
+	 {
          .name             = "terrible name",
          .iconstring       = "eye candy",
          .startup_wm_class = "no way",

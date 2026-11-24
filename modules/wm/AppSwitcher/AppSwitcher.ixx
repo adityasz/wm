@@ -32,12 +32,12 @@ export namespace wm {
 struct IconPending {};
 
 struct ShadowConfig {
-	bool       enabled;
-	bool       sharp;
-	int        range;
-	float      scale;
-	Vector2D   offset;
-	CHyprColor color;
+	bool                       enabled;
+	bool                       sharp;
+	int                        range;
+	float                      scale;
+	Vector2D                   offset;
+	Config::CGradientValueData color;
 };
 
 struct SolidSurface {
@@ -133,7 +133,7 @@ private:
 	[[nodiscard]] CBox
 	get_shadow_box(const CBox &, const ShadowConfig &, double monitor_scale) const;
 	[[nodiscard]] std::expected<CBox, std::monostate>      get_container_box() const;
-	[[gnu::hot]] std::vector<CUniquePointer<IPassElement>> render();
+	[[gnu::hot]] std::vector<CUniquePointer<IPassElement>> render(Render::CRenderContext &ctx);
 
 	friend class AppSwitcherPassElement;
 };
@@ -143,11 +143,12 @@ public:
 	explicit AppSwitcherPassElement(AppSwitcher *instance);
 	~AppSwitcherPassElement() override = default;
 
-	[[gnu::hot]] std::vector<CUniquePointer<IPassElement>> draw() override;
-	bool                                                   needsLiveBlur() override;
-	bool                                                   needsPrecomputeBlur() override;
-	std::optional<CBox>                                    boundingBox() override;
-	CRegion                                                opaqueRegion() override;
+	[[gnu::hot]] std::vector<CUniquePointer<IPassElement>>
+	                    draw(Render::CRenderContext &ctx) override;
+	bool                needsLiveBlur(Render::CRenderContext &ctx) override;
+	bool                needsPrecomputeBlur(Render::CRenderContext &ctx) override;
+	std::optional<CBox> boundingBox(Render::CRenderContext &ctx) override;
+	CRegion             opaqueRegion(Render::CRenderContext &ctx) override;
 
 	static constexpr const char *pass_name = "AppSwitcherPassElement";
 

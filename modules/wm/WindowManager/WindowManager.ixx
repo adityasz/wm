@@ -66,7 +66,7 @@ public:
 
 	void on_key_press(IKeyboard::SKeyEvent e, Event::SCallbackInfo &info);
 
-	void render_app_switcher(eRenderStage stage);
+	void render_app_switcher(const Event::SRenderStageEvent &event);
 
 	/// Focus the last used window of app or launch it.
 	ActionResult focus_or_exec(const char *app_id, const char *command);

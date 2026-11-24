@@ -17,7 +17,7 @@ using namespace wm;
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wreturn-type-c-linkage"
 // Return type is as per Hyprland documentation.
-extern "C" [[gnu::visibility("default")]] std::string pluginAPIVersion() { return "0.1"; }
+extern "C" [[gnu::visibility("default")]] std::string pluginAPIVersion() { return "0.2"; }
 
 // Return type is equivalent to the return type mentioned in Hyprland
 // documentation (which is of the form `using identifier = (anonymous struct)`
@@ -54,4 +54,4 @@ std::tuple<std::string, std::string, std::string, std::string> pluginInit(void *
 }
 
 extern "C" [[gnu::visibility("default")]] void pluginExit()
-{ g_pHyprRenderer->m_renderPass.removeAllOfType(AppSwitcherPassElement::pass_name); }
+{ g_pHyprRenderer->m_context.m_pass.removeAllOfType(AppSwitcherPassElement::pass_name); }

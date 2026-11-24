@@ -5,6 +5,7 @@ import hyprland.config;
 import hyprland.debug;
 import hyprland.desktop;
 import hyprland.output;
+import hyprland.workspace;
 import hyprutils.cli;
 
 import wm.Support.ComptimeString;
@@ -29,9 +30,11 @@ enum class LogLevel : uint8_t {
 template <LogLevel Level, ComptimeString FmtStr, typename... Args>
 void log(Args &&...fmt_args)
 {
-	static constexpr auto fmt_str = ComptimeString{"[wm] "} + FmtStr;
 	Log::logger->log(
-	    static_cast<Hyprutils::CLI::eLogLevel>(Level), fmt_str.str, std::forward<Args>(fmt_args)...
+	    static_cast<Hyprutils::CLI::eLogLevel>(Level),
+	    "wm",
+	    FmtStr.str,
+	    std::forward<Args>(fmt_args)...
 	);
 }
 #else
@@ -52,18 +55,17 @@ struct std::formatter<CWindow *> {
 		    ctx.out(),
 		    "0x{:x} {{ id: {}, title: {} }}",
 		    reinterpret_cast<uintptr_t>(std::to_address(thing)),
-		    thing->m_initialClass,
-		    thing->m_title
+		    thing->metadata().initialAppID(),
+		    thing->metadata().title()
 		);
 	}
 };
 
-template <typename T>
-    requires IsOneOf<T, CWorkspace *, Monitor::CMonitor *>
-struct std::formatter<T> {
+template <>
+struct std::formatter<Monitor::CMonitor *> {
 	constexpr auto parse(format_parse_context &ctx) { return ctx.begin(); }
 
-	auto format(const T thing, format_context &ctx) const
+	auto format(const Monitor::CMonitor *thing, format_context &ctx) const
 	{
 		return std::format_to(
 		    ctx.out(),
@@ -71,6 +73,22 @@ struct std::formatter<T> {
 		    reinterpret_cast<uintptr_t>(std::to_address(thing)),
 		    thing->m_id,
 		    thing->m_name
+		);
+	}
+};
+
+template <>
+struct std::formatter<Workspace::CHLWorkspace *> {
+	constexpr auto parse(format_parse_context &ctx) { return ctx.begin(); }
+
+	auto format(const Workspace::CHLWorkspace *thing, format_context &ctx) const
+	{
+		return std::format_to(
+		    ctx.out(),
+		    "0x{:x} {{ address: {}, name: {} }}",
+		    reinterpret_cast<uintptr_t>(std::to_address(thing)),
+		    thing->addressableName(),
+		    thing->displayName()
 		);
 	}
 };

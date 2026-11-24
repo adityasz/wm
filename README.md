@@ -26,7 +26,7 @@ A Hyprland plugin that improves window management.
 > linkage. The proposed change to the draft explicitly specifies the linkage.
 > gcc 16.1.1 is affected; I have not checked others.
 
-The `master` branch is compatible with Hyprland v0.56.0.
+The `master` branch is compatible with Hyprland v0.57.2.
 
 - Install [cxxmgen](https://github.com/adityasz/cxxmgen). (Modules speed up
   compile times a lot[^1].)
@@ -51,8 +51,8 @@ The following options can be set when generating the build system:
 - `-DBETTER_FLOATING_BEHAVIOR=<ON|OFF>`: Hyprland hardcodes "floating windows
   always on top". This is strictly worse than having a dedicated property like
   `CWindow::m_alwaysOnTop` (it should be trivial to see why). This plugin hooks
-  rendering and mouse input functions to treat `CCompositor::m_windows` as
-  z-order. Disable hooks by turning off this option.
+  rendering and mouse input functions to treat `Desktop::windowState()->windows()`
+  as z-order. Disable hooks by turning off this option.
 
 - `-DBETTER_DRAG_BEHAVIOR=<ON|OFF>`: Drag a fullscreen/maximized window to make
   it floating. Works when the `wm.fullscreen` [dispatcher](#dispatchers) is used.

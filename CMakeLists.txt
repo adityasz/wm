@@ -43,6 +43,9 @@ option(BETTER_DRAG_BEHAVIOR "Unfullscreen a window if needed before dragging" ON
 if(DEBUG_LOGS)
     add_compile_definitions(DEBUG_LOGS)
 endif()
+if(BETTER_FLOATING_BEHAVIOR)
+    add_compile_definitions(BETTER_FLOATING_BEHAVIOR)
+endif()
 
 add_subdirectory(lib)
 add_subdirectory(plugin)

@@ -1,9 +1,7 @@
 module;
 
 #include <cassert>
-#include <config/shared/actions/ConfigActions.hpp>
 #include <linux/input-event-codes.h>
-#include <managers/fullscreen/FullscreenController.hpp>
 
 module wm.WindowManager;
 
@@ -15,6 +13,7 @@ import hyprland.globals;
 import hyprland.layout;
 import hyprland.managers;
 import hyprland.render;
+import hyprland.workspace;
 import hyprutils.math;
 import hyprutils.memory;
 
@@ -103,7 +102,7 @@ WindowManager::WindowManager(const WindowManagerConfig &config) : app_switcher(c
 	app_id_to_stuff_map.reserve(20);
 	for (const auto &window :
 	     Desktop::History::windowTracker()->fullHistory() | std::views::reverse) {
-		auto [it, _] = get_or_create_app_entry(window->m_initialClass);
+		auto [it, _] = get_or_create_app_entry(window->metadata().initialAppID());
 		it->second.windows.push_back(window);
 	}
 }
@@ -123,7 +122,7 @@ void WindowManager::on_open_window(const PHLWINDOW &window)
 	if (!window)
 		return;
 
-	auto [it, inserted] = get_or_create_app_entry(window->m_initialClass);
+	auto [it, inserted] = get_or_create_app_entry(window->metadata().initialAppID());
 	auto &app_windows   = it->second.windows;
 	if (inserted) {
 		app_windows.push_back(window);
@@ -147,7 +146,7 @@ void WindowManager::maybe_restore_fullscreen(const PHLWINDOW &window) const
 	}
 }
 
-void WindowManager::on_touch_window(const PHLWINDOW &window, Desktop::eFocusReason)
+void WindowManager::on_touch_window(const PHLWINDOW &window, Desktop::eFocusReason reason)
 {
 	if (!window)
 		return;
@@ -155,7 +154,7 @@ void WindowManager::on_touch_window(const PHLWINDOW &window, Desktop::eFocusReas
 		log<LogLevel::TRACE, "window switcher is active, ignoring touch">();
 		return;
 	}
-	auto [app_id, _, _] = resolve_app_id(window->m_initialClass);
+	auto [app_id, _, _] = resolve_app_id(window->metadata().initialAppID());
 	auto &windows       = app_id_to_stuff_map.find(app_id)->second.windows;
 	auto  app_id_it     = std::ranges::find(app_id_focus_history, app_id);
 	assert(app_id_it != app_id_focus_history.end());
@@ -163,13 +162,17 @@ void WindowManager::on_touch_window(const PHLWINDOW &window, Desktop::eFocusReas
 	auto window_it = std::ranges::find(windows, window);
 	std::rotate(windows.begin(), window_it, window_it + 1);
 	maybe_restore_fullscreen(window);
+#ifdef BETTER_FLOATING_BEHAVIOR
+	if (reason != Desktop::FOCUS_REASON_FFM)
+		Desktop::windowState()->raise(window);
+#endif
 }
 
 void WindowManager::on_close_window(const PHLWINDOWREF &window)
 {
 	if (!window)
 		return;
-	auto [app_id, _, foo] = resolve_app_id(window->m_initialClass);
+	auto [app_id, _, foo] = resolve_app_id(window->metadata().initialAppID());
 	auto it               = app_id_to_stuff_map.find(app_id);
 	// Hyprland can emit window.destroy before window.openEarly
 	if (it == app_id_to_stuff_map.end())
@@ -241,7 +244,7 @@ ActionResult WindowManager::move_or_exec(const char *app_id, const char *command
 			);
 		}
 		log<LogLevel::TRACE, "moving window '{}' from workspace '{}' to the active workspace '{}'">(
-		    window.get(), window->m_workspace->m_name, active_workspace->m_name
+		    window.get(), window->m_workspace->displayName(), active_workspace->displayName()
 		);
 		if (auto err = Config::Actions::moveToWorkspace(active_workspace, true, window); !err)
 		    [[unlikely]] {
@@ -280,7 +283,7 @@ WindowManager::fullscreen(eFullscreenMode mode, bool toggle, const std::optional
 		} else {
 			auto layoutBox = window->layoutBox();
 			auto size      = layoutBox.size();
-			auto floating  = window->m_isFloating;
+			auto floating  = window->isFloating();
 			if (auto target = window->layoutTarget(); !floating && target) [[likely]]
 				size = target->lastFloatingSize();
 			window_info_map.try_emplace(
@@ -292,13 +295,13 @@ WindowManager::fullscreen(eFullscreenMode mode, bool toggle, const std::optional
 			        .mode     = desired_mode,
 			    }
 			);
-			if (!window->m_isFloating) {
+			if (!window->isFloating()) {
 				auto _ =
 				    Config::Actions::floatWindow(eTogglableAction::TOGGLE_ACTION_ENABLE, window);
 			}
 			if (auto monitor = window->m_monitor.lock()) [[likely]] {
 				if (auto target = window->layoutTarget()) [[likely]] {
-					auto box      = window->m_workspace->m_space->workArea(true);
+					auto box      = window->m_workspace->space()->workArea(true);
 					auto reserved = window->getFullWindowReservedArea();
 					box.x        += reserved.topLeft.x;
 					box.y        += reserved.topLeft.y;
@@ -399,17 +402,22 @@ void WindowManager::handle_window_switching(bool backwards)
 		auto last_window = Desktop::focusState()->window();
 		if (!last_window) [[unlikely]]
 			return;
-		auto [app_id, _, _] = resolve_app_id(last_window->m_initialClass);
+		auto [app_id, _, _] = resolve_app_id(last_window->metadata().initialAppID());
 		window_switcher.activate(app_id, &app_id_to_stuff_map.find(app_id)->second.windows);
 	}
 	if (window_switcher.is_active()) [[likely]]
 		window_switcher.focus_next(backwards);
 }
 
-void WindowManager::render_app_switcher(eRenderStage stage)
+void WindowManager::render_app_switcher(const Event::SRenderStageEvent &event)
 {
-	if (app_switcher.is_active() && stage == RENDER_LAST_MOMENT)
-		g_pHyprRenderer->m_renderPass.add(makeUnique<AppSwitcherPassElement>(&app_switcher));
+	if (app_switcher.is_active()
+	    && event.stage == RENDER_LAST_MOMENT
+	    && event.context.has_value()) {
+		Render::IHyprRenderer::addPassElement(
+		    event.context->get(), makeUnique<AppSwitcherPassElement>(&app_switcher)
+		);
+	}
 }
 
 ActionResult WindowManager::dump_debug_info() { return {}; }
