@@ -5,40 +5,18 @@ A Hyprland plugin that improves window management.
 ## Installation
 
 > [!WARNING]
-> Do not use CMake 4.4.0: it invokes clang
-> [incorrectly](https://gitlab.kitware.com/cmake/cmake/-/work_items/27930),
-> causing clang 22.1.8 to
-> [crash](https://github.com/llvm/llvm-project/issues/208856).
-> CMake 4.3.3 works fine.
-
-> [!WARNING]
 > See [GCC bug 99931](https://gcc.gnu.org/bugzilla/show_bug.cgi?id=99931) and
-> [CWG2973](https://www.open-std.org/jtc1/sc22/wg21/docs/cwg_active.html#2973).
->
-> TL;DR: A Hyprland header unit
-> [contains](https://github.com/hyprwm/Hyprland/blob/5ba33f846129f3e6c0505b19f94634b24505e828/src/plugins/PluginAPI.hpp#L36)
-> `using identifier = struct<unnamed>;` in the global namespace. From
-> [`dcl.typedef#2`](https://eel.is/c++draft/dcl.typedef#2) and
-> [`basic.link#4.11`](https://eel.is/c++draft/basic.link#4.11), my understanding
-> is that `identifier` has external linkage, and hence cxxmgen emits a
-> `using ::identifier;` in the export block of the generated module. Clang and
-> other compilers assign the same linkage, but gcc says that `identifier` has no
-> linkage. The proposed change to the draft explicitly specifies the linkage.
-> gcc 16.1.1 is affected; I have not checked others.
+> [CWG2973](https://www.open-std.org/jtc1/sc22/wg21/docs/cwg_active.html#2973)[^1].
+> TL;DR: GCC may not be able to compile this, so use Clang.
 
 The `master` branch is compatible with Hyprland v0.57.2.
 
 - Install [cxxmgen](https://github.com/adityasz/cxxmgen). (Modules speed up
-  compile times a lot[^1].)
+  compile times a lot[^2].)
 - Generate the build system:
   ```console
-  $ cmake --preset release-build   \
-      -DCMAKE_C_COMPILER=clang     \
-      -DCMAKE_CXX_COMPILER=clang++ \
-      -DCMAKE_EXPERIMENTAL_CXX_IMPORT_STD=<UUID>
+  $ cmake --preset release-build -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
   ```
-  See the [CMake experimental features guide](https://github.com/Kitware/CMake/blob/master/Help/dev/experimental.rst)
-  (for the right CMake version) to get the value for the `import std` gate.
 - Compile: `cmake --build build/release -j [<jobs>]`.
 - Install: `cmake --install build/release --prefix ~/.local` will install the
   plugin at `~/.local/lib/libwm.so`.
@@ -128,7 +106,7 @@ hl.config({
   is restored.
 
   Note that the tiled status of the window must not change if it was
-  fullscreened using this plugin; use something like this from my config:
+  fullscreened using this plugin; use something like this:
   ```lua
   if ENABLE_PLUGIN_WM then
       wm_bind("T", function()
@@ -148,15 +126,26 @@ hl.config({
   where `wm_bind` just prepends `SUPER +` to the keys and calls `hl.bind()`.
   (There is no practical reason to have a distinction between "floating and
   fullscreen" and "tiled and fullscreen" other than to work around limitations
-  in the built-in layouts[^2].)
+  in the built-in layouts[^3].)
 
 [Example binds](https://github.com/adityasz/dotfiles/blob/master/.config/hypr/keymap.lua).
 
-[^1]: Incremental builds (modifying just a few `.cpp` files) can be several
+[^1]: A Hyprland header unit
+[contains](https://github.com/hyprwm/Hyprland/blob/5ba33f846129f3e6c0505b19f94634b24505e828/src/plugins/PluginAPI.hpp#L36)
+`using identifier = struct<unnamed>;` in the global namespace. From
+[`dcl.typedef#2`](https://eel.is/c++draft/dcl.typedef#2) and
+[`basic.link#4.11`](https://eel.is/c++draft/basic.link#4.11), my understanding
+is that `identifier` has external linkage. Thus, cxxmgen emits a
+`using ::identifier;` in the export block of the generated module. Clang and
+other compilers assign the same linkage, but gcc says that `identifier` has no
+linkage. The proposed change to the draft explicitly specifies the linkage. gcc
+16.1.1 is affected; I have not checked others.
+
+[^2]: Incremental builds (modifying just a few `.cpp` files) can be several
 times faster. Clean builds are also significantly faster (even including the
 time it takes to generate and build wrapper modules).
 
-[^2]: When a window is untiled and tiled, due to a limitation in Hyprland's
+[^3]: When a window is untiled and tiled, due to a limitation in Hyprland's
 built-in layouts, it may not go back to its previous spot. Also, Hyprland's
 built-in layouts are rudimentary: There is no way to tile a window in a certain
 direction, which is what is needed most of the time. Usually, one spends enough
