@@ -11,24 +11,21 @@ std::vector<CUniquePointer<IPassElement>> AppSwitcherPassElement::draw(Render::C
 { return instance->render(ctx); }
 
 bool AppSwitcherPassElement::needsLiveBlur(Render::CRenderContext &)
-{ return !instance->dirty && instance->container_surface.opacity < 1.F; }
+{ return instance->visible && !instance->dirty && instance->container_color.a < 1.0; }
 
 bool AppSwitcherPassElement::needsPrecomputeBlur(Render::CRenderContext &) { return false; }
 
 std::optional<CBox> AppSwitcherPassElement::boundingBox(Render::CRenderContext &ctx)
 {
-	auto box = instance->get_container_box();
-	if (!box.has_value())
+	if (!ctx.m_data.pMonitor) [[unlikely]]
 		return std::nullopt;
 
+	auto        box    = instance->get_container_box(*ctx.m_data.pMonitor);
 	const auto &shadow = instance->shadow;
-	if (shadow.enabled) {
-		*box = instance->get_shadow_box(*box, shadow, ctx.m_data.pMonitor->m_scale);
-	} else {
-		box->expand(instance->container_border_width * ctx.m_data.pMonitor->m_scale);
-	}
+	if (shadow.enabled)
+		box = instance->get_shadow_box(box, shadow, ctx.m_data.pMonitor->m_scale);
 
-	return box->scale(1.F / ctx.m_data.pMonitor->m_scale).round();
+	return box.scale(1.F / ctx.m_data.pMonitor->m_scale).round();
 }
 
 CRegion AppSwitcherPassElement::opaqueRegion(Render::CRenderContext &) { return {}; }

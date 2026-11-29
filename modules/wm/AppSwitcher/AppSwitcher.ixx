@@ -40,11 +40,6 @@ struct ShadowConfig {
 	Config::CGradientValueData color;
 };
 
-struct SolidSurface {
-	CSharedPointer<Render::ITexture> texture;
-	float                            opacity;
-};
-
 struct AppStuff {
 	llvm::SmallVector<PHLWINDOWREF>                                             windows;
 	std::string_view                                                            app_name;
@@ -56,9 +51,15 @@ struct AppSwitcherConfig {
 	CSharedPointer<CColorValue>  container_background_color;
 	CSharedPointer<CColorValue>  container_border_color;
 	CSharedPointer<CFloatValue>  container_border_width;
+	CSharedPointer<CFloatValue>  container_rim_mid_alpha;
+	CSharedPointer<CFloatValue>  container_rim_end_alpha;
 	CSharedPointer<CFloatValue>  container_padding;
 	CSharedPointer<CIntValue>    container_radius;
+	CSharedPointer<CFloatValue>  container_rounding_power;
 	CSharedPointer<CColorValue>  selection_background_color;
+	CSharedPointer<CFloatValue>  selection_rim_start_alpha;
+	CSharedPointer<CFloatValue>  selection_rim_mid_alpha;
+	CSharedPointer<CFloatValue>  selection_rim_end_alpha;
 	CSharedPointer<CFloatValue>  selection_padding;
 	CSharedPointer<CIntValue>    selection_radius;
 	CSharedPointer<CFloatValue>  icon_size;
@@ -86,16 +87,18 @@ private:
 	bool                                               visible;
 
 public:
-	bool dirty;
+	PHLMONITORREF target_monitor;
+	bool          dirty;
 
 private:
 	int      idx;
 	uint32_t max_entries;
 
 	int                        container_radius;
+	float                      container_rounding_power;
 	int                        selection_radius;
-	SolidSurface               container_surface;
-	SolidSurface               selection_surface;
+	CHyprColor                 container_color;
+	CHyprColor                 selection_color;
 	double                     container_border_width;
 	double                     container_padding;
 	double                     selection_padding;
@@ -103,6 +106,7 @@ private:
 	double                     icon_sep;
 	ShadowConfig               shadow;
 	Config::CGradientValueData container_border_gradient;
+	Config::CGradientValueData selection_border_gradient;
 
 	AppSwitcherConfig config;
 
@@ -130,9 +134,10 @@ public:
 private:
 	void load_config();
 	void load_icon_textures();
+	void damage_switcher() const;
 	[[nodiscard]] CBox
 	get_shadow_box(const CBox &, const ShadowConfig &, double monitor_scale) const;
-	[[nodiscard]] std::expected<CBox, std::monostate>      get_container_box() const;
+	[[nodiscard]] CBox get_container_box(const Monitor::CMonitor &monitor) const;
 	[[gnu::hot]] std::vector<CUniquePointer<IPassElement>> render(Render::CRenderContext &ctx);
 
 	friend class AppSwitcherPassElement;

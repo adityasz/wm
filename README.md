@@ -61,20 +61,26 @@ hl.config({
         wm = {
             app_switcher = {
                 container = {
-                    background_color = "#ffffff77",
-                    border_color = "#00000011",
-                    padding = 20,
-                    radius = 50,
+                    background_color = "#ffffff10",
+                    border_color = "#ffffff55",
                     border_width = 1,
+                    rim_mid_alpha = 0.16,
+                    rim_end_alpha = 0.48,
+                    padding = 32,
+                    radius = 76,
+                    rounding_power = 4,
                 },
                 selection = {
-                    background_color = "#00000011",
-                    padding = 10,
-                    radius = 40,
+                    background_color = "#ffffff1c",
+                    rim_start_alpha = 0.85,
+                    rim_mid_alpha = 0.14,
+                    rim_end_alpha = 0.40,
+                    padding = 16,
+                    radius = 60,
                 },
                 icons = {
                     size = 120,
-                    separation = 40,
+                    separation = 44,
                     theme = "", -- themes must be comma-separated, e.g., "a,b,c"
                 }
             }

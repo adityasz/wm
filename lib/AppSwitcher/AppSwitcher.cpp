@@ -18,28 +18,46 @@ import wm.Support.Utils;
 using namespace wm;
 using namespace std::chrono_literals;
 
-using std::size_t, std::uint8_t, std::uint64_t;
+using std::size_t, std::uint64_t;
 using Hyprutils::Memory::makeUnique;
 
 AppSwitcherConfig::AppSwitcherConfig(void *handle) :
     container_background_color(
-        add_config<CColorValue, "app_switcher:container:background_color">(handle, 0x77'ff'ff'ff)
+        add_config<CColorValue, "app_switcher:container:background_color">(handle, 0x10'ff'ff'ff)
     ),
     container_border_color(
-        add_config<CColorValue, "app_switcher:container:border_color">(handle, 0x11'00'00'00)
+        add_config<CColorValue, "app_switcher:container:border_color">(handle, 0x55'ff'ff'ff)
     ),
     container_border_width(
         add_config<CFloatValue, "app_switcher:container:border_width">(handle, 1)
     ),
-    container_padding(add_config<CFloatValue, "app_switcher:container:padding">(handle, 20)),
-    container_radius(add_config<CIntValue, "app_switcher:container:radius">(handle, 50)),
-    selection_background_color(
-        add_config<CColorValue, "app_switcher:selection:background_color">(handle, 0x11'00'00'00)
+    container_rim_mid_alpha(
+        add_config<CFloatValue, "app_switcher:container:rim_mid_alpha">(handle, 0.16F)
     ),
-    selection_padding(add_config<CFloatValue, "app_switcher:selection:padding">(handle, 10)),
-    selection_radius(add_config<CIntValue, "app_switcher:selection:radius">(handle, 40)),
+    container_rim_end_alpha(
+        add_config<CFloatValue, "app_switcher:container:rim_end_alpha">(handle, 0.48F)
+    ),
+    container_padding(add_config<CFloatValue, "app_switcher:container:padding">(handle, 32)),
+    container_radius(add_config<CIntValue, "app_switcher:container:radius">(handle, 76)),
+    container_rounding_power(
+        add_config<CFloatValue, "app_switcher:container:rounding_power">(handle, 4.F)
+    ),
+    selection_background_color(
+        add_config<CColorValue, "app_switcher:selection:background_color">(handle, 0x1c'ff'ff'ff)
+    ),
+    selection_rim_start_alpha(
+        add_config<CFloatValue, "app_switcher:selection:rim_start_alpha">(handle, 0.85F)
+    ),
+    selection_rim_mid_alpha(
+        add_config<CFloatValue, "app_switcher:selection:rim_mid_alpha">(handle, 0.14F)
+    ),
+    selection_rim_end_alpha(
+        add_config<CFloatValue, "app_switcher:selection:rim_end_alpha">(handle, 0.40F)
+    ),
+    selection_padding(add_config<CFloatValue, "app_switcher:selection:padding">(handle, 16)),
+    selection_radius(add_config<CIntValue, "app_switcher:selection:radius">(handle, 60)),
     icon_size(add_config<CFloatValue, "app_switcher:icons:size">(handle, 120)),
-    icon_sep(add_config<CFloatValue, "app_switcher:icons:separation">(handle, 40)),
+    icon_sep(add_config<CFloatValue, "app_switcher:icons:separation">(handle, 44)),
     icon_theme(add_config<CStringValue, "app_switcher:icons:theme">(handle, ""))
 {}
 
@@ -65,11 +83,34 @@ AppSwitcher::AppSwitcher(const AppSwitcherConfig &config) :
 
 void AppSwitcher::load_config()
 {
-	const auto container_color =
+	container_color =
 	    CHyprColor{static_cast<uint64_t>(config.container_background_color->value())};
 	const auto border_color =
 	    CHyprColor{static_cast<uint64_t>(config.container_border_color->value())};
-	container_border_gradient = Config::CGradientValueData{border_color};
+
+	// Directional top-left specular glass rim
+	constexpr float glass_rim_angle = std::numbers::pi_v<float> / 4.F;
+	auto            scale_alpha     = [](const CHyprColor &c, double factor) {
+		auto out = c;
+		out.a    = std::clamp(c.a * factor, 0.0, 1.0);
+		return out;
+	};
+	container_border_gradient = Config::CGradientValueData{
+	    {
+	        border_color,
+	        scale_alpha(border_color, config.container_rim_mid_alpha->value()),
+	        scale_alpha(border_color, config.container_rim_end_alpha->value()),
+	    },
+	    glass_rim_angle,
+	};
+	selection_border_gradient = Config::CGradientValueData{
+	    {
+	        scale_alpha(border_color, config.selection_rim_start_alpha->value()),
+	        scale_alpha(border_color, config.selection_rim_mid_alpha->value()),
+	        scale_alpha(border_color, config.selection_rim_end_alpha->value()),
+	    },
+	    glass_rim_angle,
+	};
 
 	static auto shadow_enabled = CConfigValue<Config::INTEGER>("decoration:shadow:enabled");
 	static auto shadow_sharp   = CConfigValue<Config::INTEGER>("decoration:shadow:sharp");
@@ -94,34 +135,18 @@ void AppSwitcher::load_config()
 	    .color   = *shadow_gradient,
 	};
 
-	container_padding      = config.container_padding->value();
-	container_radius       = config.container_radius->value();
-	container_border_width = config.container_border_width->value();
+	container_padding        = config.container_padding->value();
+	container_radius         = config.container_radius->value();
+	container_rounding_power = std::clamp(config.container_rounding_power->value(), 1.F, 10.F);
+	container_border_width   = config.container_border_width->value();
 
-	const auto selection_color =
+	selection_color =
 	    CHyprColor{static_cast<uint64_t>(config.selection_background_color->value())};
 	selection_padding = config.selection_padding->value();
 	selection_radius  = static_cast<int>(config.selection_radius->value());
 
 	icon_size = config.icon_size->value();
 	icon_sep  = config.icon_sep->value();
-
-	auto make_texture = [](const CHyprColor &color) {
-		auto to_byte = [](double value) {
-			return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0, 1.0) * 255.0));
-		};
-		std::array pixel = {
-		    to_byte(color.b), to_byte(color.g), to_byte(color.r), static_cast<uint8_t>(255)
-		};
-		return g_pHyprRenderer->createTexture(1, 1, pixel.data());
-	};
-
-	container_surface = {
-	    .texture = make_texture(container_color), .opacity = static_cast<float>(container_color.a)
-	};
-	selection_surface = {
-	    .texture = make_texture(selection_color), .opacity = static_cast<float>(selection_color.a)
-	};
 }
 
 void AppSwitcher::reset_config()
@@ -142,6 +167,14 @@ void AppSwitcher::activate(
 		return;
 	}
 
+	if (auto focused_window = Desktop::focusState()->window();
+	    focused_window && focused_window->m_monitor) [[likely]]
+		target_monitor = focused_window->m_monitor;
+	else
+		target_monitor = Desktop::focusState()->monitor();
+	if (!target_monitor) [[unlikely]]
+		return;
+
 	first_tab_press = std::chrono::system_clock::now();
 
 	active = true;
@@ -150,9 +183,9 @@ void AppSwitcher::activate(
 		timer = wl_event_loop_add_timer(
 		    g_pCompositor->m_wlEventLoop,
 		    [](void *data) {
-			    auto *self = static_cast<AppSwitcher *>(data);
-			    if (auto res = self->get_container_box(); res.has_value())
-				    g_pHyprRenderer->damageRegion(res.value());
+			    auto *self    = static_cast<AppSwitcher *>(data);
+			    self->visible = true;
+			    self->damage_switcher();
 			    return 0;
 		    },
 		    this
@@ -188,8 +221,7 @@ void AppSwitcher::highlight_next(bool backwards)
 	    (idx >= 0 && idx < static_cast<int>(app_id_focus_history->size())) && "idx out of bounds"
 	);
 
-	if (auto monitor = Desktop::focusState()->monitor()) [[likely]]
-		g_pHyprRenderer->damageMonitor(monitor);
+	damage_switcher();
 }
 
 void AppSwitcher::focus_selected()
@@ -198,17 +230,15 @@ void AppSwitcher::focus_selected()
 	    (idx >= 0 && idx < static_cast<int>(app_id_focus_history->size())) && "idx out of bounds"
 	);
 
-	focus_and_raise_window(app_stuff_map->at((*app_id_focus_history)[idx]).windows.front().lock());
-
+	auto target_window = app_stuff_map->at((*app_id_focus_history)[idx]).windows.front().lock();
 	deactivate();
+	focus_and_raise_window(target_window);
 }
 
 void AppSwitcher::deactivate()
 {
-	if (visible) {
-		if (auto box = get_container_box(); box.has_value())
-			g_pHyprRenderer->damageRegion(*box);
-	}
+	if (visible)
+		damage_switcher();
 
 	if (timer) [[likely]] {
 		wl_event_source_remove(timer);
@@ -216,6 +246,7 @@ void AppSwitcher::deactivate()
 	}
 	active  = false;
 	visible = false;
+	target_monitor.reset();
 }
 
 void AppSwitcher::on_close_app(const char *closing_app_id)
@@ -226,6 +257,8 @@ void AppSwitcher::on_close_app(const char *closing_app_id)
 
 	for (const auto &[i, app_id] : *app_id_focus_history | std::views::enumerate) {
 		if (app_id == closing_app_id) {
+			if (visible)
+				damage_switcher();
 			if (idx == i && static_cast<size_t>(idx) == app_id_focus_history->size() - 1)
 				idx = 0;
 			else if (idx > i)
@@ -235,17 +268,23 @@ void AppSwitcher::on_close_app(const char *closing_app_id)
 	}
 }
 
-std::expected<CBox, std::monostate> AppSwitcher::get_container_box() const
+void AppSwitcher::damage_switcher() const
+{
+	auto *monitor = target_monitor.get();
+	if (!monitor) [[unlikely]]
+		return;
+	auto container_box = get_container_box(*monitor);
+	monitor->addDamage(container_box.copy().round());
+	if (shadow.enabled)
+		monitor->addDamage(get_shadow_box(container_box, shadow, monitor->m_scale).round());
+}
+
+CBox AppSwitcher::get_container_box(const Monitor::CMonitor &monitor) const
 {
 	auto num_icons    = app_id_focus_history->size();
 	auto total_width  = container_padding * 2 + icon_size * num_icons + icon_sep * (num_icons - 1);
 	auto total_height = 2 * container_padding + icon_size;
-	auto monitor      = Desktop::focusState()->monitor();
-	if (!monitor) [[unlikely]] {
-		log<LogLevel::DEBUG, "monitor {} is null">(Desktop::focusState()->monitor().get());
-		return std::unexpected{std::monostate{}};
-	}
-	auto center = monitor->m_size * monitor->m_scale / 2;
+	auto center       = monitor.m_size * monitor.m_scale / 2;
 	return CBox(
 	    center.x - total_width / 2.0, center.y - total_height / 2.0, total_width, total_height
 	);
@@ -256,7 +295,6 @@ CBox AppSwitcher::get_shadow_box(
 ) const
 {
 	auto box = container_box.copy();
-	box.expand(container_border_width * monitor_scale);
 	box.expand(shadow.range * monitor_scale);
 	box.scaleFromCenter(std::clamp(shadow.scale, 0.F, 1.F));
 	box.translate(shadow.offset * monitor_scale);
@@ -265,14 +303,10 @@ CBox AppSwitcher::get_shadow_box(
 
 std::vector<CUniquePointer<IPassElement>> AppSwitcher::render(Render::CRenderContext &ctx)
 {
-	auto monitor = Desktop::focusState()->monitor();
-	if (!monitor) [[unlikely]] {
-		log<LogLevel::DEBUG, "monitor {} is null">(Desktop::focusState()->monitor().get());
-		return {};
-	}
-
 	if (dirty) [[unlikely]]
 		return {};
+
+	auto *monitor = ctx.m_data.pMonitor.get();
 
 	if (!visible) {
 		if (std::chrono::system_clock::now() - first_tab_press < 100ms)
@@ -281,48 +315,58 @@ std::vector<CUniquePointer<IPassElement>> AppSwitcher::render(Render::CRenderCon
 	}
 
 	// TODO: cache for each monitor and recalc when monitor changes
-	CBox container_box;
-	if (auto res = get_container_box(); res.has_value())
-		container_box = res.value();
-	else
-		return {};
+	auto container_box = get_container_box(*monitor);
 
 	std::vector<CUniquePointer<IPassElement>> elements;
-	auto append_surface = [&elements](const SolidSurface &surface, const CBox &box, int round) {
-		if (surface.opacity == 0.F) [[unlikely]]
-			return;
-
-		CTexPassElement::SRenderData data;
-		data.tex   = surface.texture;
-		data.box   = box;
-		data.a     = surface.opacity;
-		data.round = round;
-		data.blur  = surface.opacity < 1.F;
-		elements.emplace_back(makeUnique<CTexPassElement>(std::move(data)));
+	elements.reserve(app_id_focus_history->size() + 5);
+	auto append_rect = [&elements,
+	                    this](const CHyprColor &color, const CBox &box, int round, bool blur) {
+		CRectPassElement::SRectData data;
+		data.box           = box;
+		data.color         = color;
+		data.round         = round;
+		data.roundingPower = container_rounding_power;
+		data.blur          = blur && color.a < 1.0;
+		elements.emplace_back(makeUnique<CRectPassElement>(std::move(data)));
+	};
+	auto append_border = [&elements, this, scale = monitor->m_scale](
+	                         const CBox                       &box,
+	                         const Config::CGradientValueData &gradient,
+	                         int                               radius,
+	                         double                            logical_width
+	                     ) {
+		auto logical_border = std::max(1, static_cast<int>(std::round(logical_width)));
+		auto scaled_border  = std::max(1, static_cast<int>(std::round(logical_border * scale)));
+		CBorderPassElement::SBorderData data;
+		data.box           = box.copy().expand(-scaled_border);
+		data.grad1         = gradient;
+		data.round         = std::max(0, radius - scaled_border);
+		data.outerRound    = radius;
+		data.roundingPower = container_rounding_power;
+		data.borderSize    = logical_border;
+		elements.emplace_back(makeUnique<CBorderPassElement>(std::move(data)));
 	};
 
 	if (shadow.enabled) {
 		// TODO: cache for each monitor and recalc when monitor changes
 		auto shadow_box   = get_shadow_box(container_box, shadow, monitor->m_scale);
 		auto shadow_range = static_cast<int>(std::round(shadow.range * monitor->m_scale));
-		auto shadow_round = static_cast<int>(
-		    std::round(container_radius + container_border_width * monitor->m_scale)
-		);
 
 		if (shadow.sharp) {
 			CBorderPassElement::SBorderData data;
-			data.box        = shadow_box.copy().expand(-shadow_range);
-			data.grad1      = shadow.color;
-			data.round      = shadow_round;
-			data.outerRound = shadow_round;
-			data.borderSize = shadow.range;
+			data.box           = shadow_box.copy().expand(-shadow_range);
+			data.grad1         = shadow.color;
+			data.round         = container_radius;
+			data.outerRound    = container_radius;
+			data.roundingPower = container_rounding_power;
+			data.borderSize    = shadow.range;
 			elements.emplace_back(makeUnique<CBorderPassElement>(std::move(data)));
 		} else {
 			g_pHyprRenderer->drawShadow(
 			    ctx,
 			    shadow_box,
-			    shadow_round,
-			    2.F,
+			    container_radius,
+			    container_rounding_power,
 			    shadow_range,
 			    shadow.color,
 			    1.F,
@@ -331,16 +375,12 @@ std::vector<CUniquePointer<IPassElement>> AppSwitcher::render(Render::CRenderCon
 		}
 	}
 
-	append_surface(container_surface, container_box, container_radius);
+	append_rect(container_color, container_box, container_radius, true);
 
 	if (container_border_width > 0) {
-		CBorderPassElement::SBorderData data;
-		data.box        = container_box;
-		data.grad1      = container_border_gradient;
-		data.round      = container_radius;
-		data.outerRound = container_radius;
-		data.borderSize = std::max(1, static_cast<int>(std::round(container_border_width)));
-		elements.emplace_back(makeUnique<CBorderPassElement>(std::move(data)));
+		append_border(
+		    container_box, container_border_gradient, container_radius, container_border_width
+		);
 	}
 
 	// TODO: use multiple rows when too many icons
@@ -348,7 +388,7 @@ std::vector<CUniquePointer<IPassElement>> AppSwitcher::render(Render::CRenderCon
 	double icon_y   = container_box.y + container_padding;
 	CBox   icon_box = {icon_x, icon_y, icon_size, icon_size};
 	for (const auto &[i, app_id] : *app_id_focus_history | std::views::enumerate) {
-		if (i == idx) {
+		if (i == idx && selection_color.a > 0.0) {
 			CBox selection_box = {
 			    icon_x - selection_padding,
 			    icon_y - selection_padding,
@@ -356,7 +396,10 @@ std::vector<CUniquePointer<IPassElement>> AppSwitcher::render(Render::CRenderCon
 			    icon_size + 2 * selection_padding
 			};
 
-			append_surface(selection_surface, selection_box, selection_radius);
+			append_rect(selection_color, selection_box, selection_radius, false);
+
+			if (container_border_width > 0)
+				append_border(selection_box, selection_border_gradient, selection_radius, 1.0);
 		}
 
 		auto &[_, app_stuff] = *app_stuff_map->find(app_id); // must exist

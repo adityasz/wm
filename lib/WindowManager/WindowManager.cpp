@@ -448,7 +448,8 @@ void WindowManager::render_app_switcher(const Event::SRenderStageEvent &event)
 {
 	if (app_switcher.is_active()
 	    && event.stage == RENDER_LAST_MOMENT
-	    && event.context.has_value()) {
+	    && event.context.has_value()
+	    && app_switcher.target_monitor == event.monitor) {
 		Render::IHyprRenderer::addPassElement(
 		    event.context->get(), makeUnique<AppSwitcherPassElement>(&app_switcher)
 		);
