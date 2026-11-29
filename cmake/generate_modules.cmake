@@ -58,7 +58,7 @@ cxxmgen("hyprland.globals"
 list(APPEND HYPRLAND_MODULES "globals")
 list(TRANSFORM HYPRLAND_MODULES APPEND ".ixx")
 
-set(HYPRUTILS_MODULES math memory cli signal)
+set(HYPRUTILS_MODULES math memory cli signal string utils)
 foreach(module IN LISTS HYPRUTILS_MODULES)
     file(GLOB_RECURSE headers "${HyprDeps_hyprutils_INCLUDEDIR}/hyprutils/${module}/*.hpp")
     cxxmgen("hyprutils.${module}"

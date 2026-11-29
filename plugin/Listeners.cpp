@@ -19,8 +19,11 @@ void register_listeners()
 	static auto active_window = Event::bus()->m_events.window.active.listen(
 	    [](const PHLWINDOW &w, Desktop::eFocusReason r) { window_manager->on_touch_window(w, r); }
 	);
+	static auto close_window = Event::bus()->m_events.window.close.listen([](const PHLWINDOW &w) {
+		window_manager->on_close_window(w);
+	});
 	static auto destroy_window = Event::bus()->m_events.window.destroy.listen(
-	    [](const PHLWINDOWREF &w) { window_manager->on_close_window(w); }
+	    [](const PHLWINDOWREF &w) { window_manager->on_destroy_window(w); }
 	);
 	static auto key_press = Event::bus()->m_events.input.keyboard.key.listen(
 	    [](IKeyboard::SKeyEvent e, Event::SCallbackInfo &i) { window_manager->on_key_press(e, i); }

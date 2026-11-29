@@ -16,9 +16,7 @@ using Hyprutils::Memory::makeShared;
 export namespace wm {
 
 void focus_and_raise_window(
-    const PHLWINDOW                          &window,
-    const CSharedPointer<CWLSurfaceResource> &pSurface             = nullptr,
-    bool                                      preserveFocusHistory = false
+    const PHLWINDOW &window, const CSharedPointer<CWLSurfaceResource> &pSurface = nullptr
 );
 
 template <ComptimeString FmtStr, typename... Args>

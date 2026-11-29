@@ -11,14 +11,15 @@ import hyprland.helpers;
 import hyprland.managers;
 import hyprutils.memory;
 
+import wm.Support.Logging;
+
 namespace wm {
 
 void focus_and_raise_window(
-    const PHLWINDOW                          &window,
-    const CSharedPointer<CWLSurfaceResource> &pSurface,
-    [[maybe_unused]] bool                     preserveFocusHistory
+    const PHLWINDOW &window, const CSharedPointer<CWLSurfaceResource> &pSurface
 )
 {
+	log<LogLevel::DEBUG, "focus_and_raise_window: {}">(window.get());
 	if (auto last_monitor = Desktop::focusState()->monitor();
 	    last_monitor
 	    && last_monitor->m_activeSpecialWorkspace

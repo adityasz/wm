@@ -16,6 +16,7 @@
 
 #define protected public
 #define private   public
+#include <hyprland/src/state/MonitorLayoutController.hpp>
 #include <hyprland/src/state/MonitorState.hpp>
 #include <hyprland/src/state/WorkspaceState.hpp>
 #undef private

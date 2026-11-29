@@ -33,7 +33,7 @@ The following options can be set when generating the build system:
   as z-order. Disable hooks by turning off this option.
 
 - `-DBETTER_DRAG_BEHAVIOR=<ON|OFF>`: Drag a fullscreen/maximized window to make
-  it floating. Works when the `wm.fullscreen` [dispatcher](#dispatchers) is used.
+  it floating.
 
 - `-DSWITCHER_MOD=<KEY>`: The modifier key to be held for using the app and
   window switchers [default for release build: `KEY_LEFTMETA`]. See
@@ -94,39 +94,6 @@ hl.config({
   it is not on the current workspace, or execute `command`.
   For example,
   `hl.bind("SUPER + SHIFT + 1", hl.plugin.wm.move_or_exec({ class = "kitty", command = "runapp -o kitty" }))`.
-- `wm.fullscreen(mode, toggle?)`: `mode` can be `"maximized"` or `"fullscreen"`,
-  and `toggle` is a boolean (`true` by default). `wm.fullscreen("disabled")` can
-  be used to set the fullscreen state to `FSMODE_NONE`.
-  For example, `hl.bind("SUPER + I", hl.plugin.wm.fullscreen("maximized"))`.
-
-  It makes the window floating and resizes it to the size of a maximized window
-  (before changing its fullscreen state). This allows maximizing multiple
-  windows on the same workspace without having the last maximized window resize
-  to its original size. When restoring a window, the previous size/tiling status
-  is restored.
-
-  Note that the tiled status of the window must not change if it was
-  fullscreened using this plugin; use something like this:
-  ```lua
-  if ENABLE_PLUGIN_WM then
-      wm_bind("T", function()
-          local w = hl.get_active_window()
-          if not w then return end
-          if w.fullscreen ~= 0 then
-              hl.dispatch(hl.plugin.wm.fullscreen("disabled"))
-              hl.dispatch(hl.dsp.window.float({ action = "unset" }))
-              return
-          end
-          hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
-      end)
-  else
-      wm_bind("T", hl.dsp.window.float({ action = "toggle" }))
-  end
-  ```
-  where `wm_bind` just prepends `SUPER +` to the keys and calls `hl.bind()`.
-  (There is no practical reason to have a distinction between "floating and
-  fullscreen" and "tiled and fullscreen" other than to work around limitations
-  in the built-in layouts[^3].)
 
 [Example binds](https://github.com/adityasz/dotfiles/blob/master/.config/hypr/keymap.lua).
 

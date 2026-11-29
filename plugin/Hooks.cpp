@@ -101,6 +101,50 @@ struct Config_Actions_closeWindow : Hook<Config_Actions_closeWindow> {
 	}
 };
 
+struct CFullscreenController_setWindowFullscreenModeInternal
+    : Hook<CFullscreenController_setWindowFullscreenModeInternal> {
+	static constexpr auto name = "setWindowFullscreenModeInternal";
+
+	static void
+	fn(Fullscreen::CFullscreenController     *thisptr,
+	   const PHLWINDOW                        window,
+	   const eFullscreenMode                  mode,
+	   bool                                   layoutAware,
+	   Fullscreen::eFullscreenMutationContext context)
+	{
+		// Guard against Hyprland's re-entrant FSMODE_NONE call when fullscreening
+		// another window on the same workspace, so the displaced window keeps its
+		// fullscreen geometry and remembered fullscreen mode.
+		static bool in_fullscreen_transition = false;
+		if (in_fullscreen_transition
+		    || !window
+		    || !window->m_isMapped
+		    || !window->m_monitor
+		    || !window->m_workspace) {
+			original(thisptr, window, mode, layoutAware, context);
+			return;
+		}
+		struct Guard {
+			bool &b;
+			~Guard() { b = false; }
+		};
+		in_fullscreen_transition = true;
+		Guard guard{in_fullscreen_transition};
+
+		if (thisptr->getFullscreenModes(window).internal == mode) {
+			original(thisptr, window, mode, layoutAware, context);
+			return;
+		}
+		if (mode != eFullscreenMode::FSMODE_NONE) {
+			window_manager->on_before_fullscreen(window, mode, layoutAware);
+			original(thisptr, window, mode, false, context);
+			return;
+		}
+		original(thisptr, window, mode, layoutAware, context);
+		window_manager->on_after_unfullscreen(window);
+	}
+};
+
 #ifdef BETTER_FLOATING_BEHAVIOR
 static bool is_pinned(const PHLWINDOW &w)
 {
@@ -509,7 +553,8 @@ struct CDragStateController_updateDragWindow : Hook<CDragStateController_updateD
 			if (auto target = thisptr->target()) {
 				if (auto window = target->window()) {
 					if (auto it = window_manager->window_info_map.find(window.get());
-					    it != window_manager->window_info_map.end()) {
+					    it != window_manager->window_info_map.end()
+					    && it->second.mode != eFullscreenMode::FSMODE_NONE) {
 						auto mouse_coords = g_pInputManager->getMouseCoordsInternal();
 						auto final_size   = it->second.size;
 						auto box          = target->position();
@@ -523,6 +568,7 @@ struct CDragStateController_updateDragWindow : Hook<CDragStateController_updateD
 						        ? mouse_coords.y - ((mouse_coords.y - oy) / fs_h) * final_size.y
 								: oy,
 						};
+						it->second.mode = eFullscreenMode::FSMODE_NONE;
 						if (Fullscreen::controller()->isFullscreen(window)) {
 							auto _ = Config::Actions::fullscreenWindow(
 							    eFullscreenMode::FSMODE_NONE, false, window
@@ -534,7 +580,6 @@ struct CDragStateController_updateDragWindow : Hook<CDragStateController_updateD
 							);
 						}
 						g_layoutManager->setTargetGeom(CBox{final_pos, final_size}, target);
-						window_manager->window_info_map.erase(it);
 					}
 				}
 			}
@@ -552,6 +597,7 @@ bool register_hooks(void *handle)
 	bool success = true;
 
 	success &= hooks::Config_Actions_closeWindow::install(handle);
+	success &= hooks::CFullscreenController_setWindowFullscreenModeInternal::install(handle);
 #ifdef BETTER_FLOATING_BEHAVIOR
 	success &= hooks::IHyprRenderer_renderWorkspaceWindows::install(handle);
 	success &= hooks::IHyprRenderer_renderWorkspaceWindowsFullscreen::install(handle);

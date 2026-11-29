@@ -39,16 +39,15 @@ std::tuple<std::string, std::string, std::string, std::string> pluginInit(void *
 	if (Config::mgr()->type() != Config::CONFIG_LUA) [[unlikely]]
 		abort_init<"legacy config is not supported">(handle);
 
-	WindowManagerConfig config(handle);
-	HyprlandAPI::reloadConfig();
-
-	window_manager.emplace(config);
+	window_manager.emplace(WindowManagerConfig{handle});
 
 	register_listeners();
 	if (!register_dispatchers(handle)) [[unlikely]]
 		abort_init<"failed to register dispatchers">(handle);
 	if (!register_hooks(handle)) [[unlikely]]
 		abort_init<"failed to register hooks">(handle);
+
+	HyprlandAPI::reloadConfig();
 
 	return {"wm", "a plugin that does a whole bunch of stuff", "Aditya", "0.1"};
 }
