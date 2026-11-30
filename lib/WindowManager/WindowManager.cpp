@@ -100,21 +100,12 @@ AppEntryResult WindowManager::get_or_create_app_entry(std::string_view hl_class)
 
 WindowManager::WindowManager(const WindowManagerConfig &config) : app_switcher(config.app_switcher)
 {
-	window_info_map.reserve(20);
+	window_info_map.reserve(10);
 	app_id_to_stuff_map.reserve(20);
 	for (const auto &window :
 	     Desktop::History::windowTracker()->fullHistory() | std::views::reverse) {
 		auto [it, _] = get_or_create_app_entry(window->metadata().initialAppID());
 		it->second.windows.push_back(window);
-		window_info_map.try_emplace(
-		    window.get(),
-		    WindowInfo{
-		        .position = {},
-		        .size     = {},
-		        .floating = window->isFloating(),
-		        .mode     = eFullscreenMode::FSMODE_NONE,
-		    }
-		);
 	}
 }
 
@@ -143,26 +134,17 @@ void WindowManager::on_open_window(const PHLWINDOW &window)
 		assert(!std::ranges::contains(app_windows, window));
 		app_windows.push_back(window);
 	}
-	window_info_map.try_emplace(
-	    window.get(),
-	    WindowInfo{
-	        .position = {},
-	        .size     = {},
-	        .floating = window->isFloating(),
-	        .mode     = eFullscreenMode::FSMODE_NONE,
-	    }
-	);
 }
 
 void WindowManager::maybe_restore_fullscreen(const PHLWINDOW &window) const
 {
 	if (auto it = window_info_map.find(window.get());
 	    it != window_info_map.end()
-	    && it->second.mode != eFullscreenMode::FSMODE_NONE
 	    && Fullscreen::controller()->getFullscreenModes(window).internal
 	           == eFullscreenMode::FSMODE_NONE) {
 		// window was maximized/fullscreened before, but then some other window
-		// got maximized/fullscreened, and Hyprland restored this window.
+		// got maximized/fullscreened (or a tiled window was focused), and Hyprland
+		// restored this window.
 		auto _ = Config::Actions::fullscreenWindow(it->second.mode, false, window);
 	}
 }
@@ -187,14 +169,6 @@ void WindowManager::on_touch_window(const PHLWINDOW &window, Desktop::eFocusReas
 	if (reason != Desktop::FOCUS_REASON_FFM)
 		Desktop::windowState()->raise(window);
 #endif
-}
-
-void WindowManager::on_close_window(const PHLWINDOW &window)
-{
-	if (!window)
-		return;
-	if (auto it = window_info_map.find(window.get()); it != window_info_map.end())
-		it->second.mode = eFullscreenMode::FSMODE_NONE;
 }
 
 void WindowManager::on_destroy_window(const PHLWINDOWREF &window)
@@ -287,84 +261,95 @@ ActionResult WindowManager::move_or_exec(const char *app_id, const char *command
 	return {};
 }
 
-void WindowManager::on_before_fullscreen(
-    const PHLWINDOW &window, eFullscreenMode desired_mode, bool layout_aware
-)
+ActionResult
+WindowManager::fullscreen(eFullscreenMode mode, bool toggle, const std::optional<PHLWINDOW> &w)
 {
-	auto target = window->layoutTarget();
-	if (!target || !target->space() || !target->space()->workspace())
-		return;
-
-	auto layout_box = window->layoutBox();
-	auto size       = layout_box.size();
-	auto floating   = window->isFloating();
-	if (!floating) [[likely]]
-		size = target->lastFloatingSize();
-	auto [it, inserted] = window_info_map.try_emplace(
-	    window.get(),
-	    WindowInfo{
-	        .position = layout_box.pos(),
-	        .size     = size,
-	        .floating = floating,
-	        .mode     = desired_mode,
-	    }
-	);
-	if (!inserted) {
-		if (it->second.mode == eFullscreenMode::FSMODE_NONE) {
-			it->second.position = layout_box.pos();
-			it->second.size     = size;
-			it->second.floating = floating;
-		}
-		it->second.mode = desired_mode;
+	auto window = w.value_or(Desktop::focusState()->window());
+	if (!window) [[unlikely]] {
+		return actionError(
+		    "No window is focused", eActionErrorLevel::ERROR, eActionErrorCode::NOT_FOUND
+		);
 	}
 
-	if (!floating) {
-		auto &ctrl        = Fullscreen::controller();
-		auto  client_mode = ctrl->getFullscreenModes(window).client;
-		if (auto h = ctrl->getFsHandler(window, layout_aware))
-			h->setTargetFullscreenModeClient(window->windowTarget(), eFullscreenMode::FSMODE_NONE);
-		auto _ = Config::Actions::floatWindow(eTogglableAction::TOGGLE_ACTION_ENABLE, window);
-		if (client_mode != eFullscreenMode::FSMODE_NONE) {
-			if (auto h = ctrl->getFsHandler(window, false))
-				h->setTargetFullscreenModeClient(window->windowTarget(), client_mode);
-		}
+	auto curr_mode = Fullscreen::controller()->getFullscreenModes(window).internal;
+
+	eFullscreenMode desired_mode;
+	if (toggle && curr_mode == mode)
+		desired_mode = eFullscreenMode::FSMODE_NONE;
+	else
+		desired_mode = mode;
+
+	if (curr_mode == desired_mode
+	    && (desired_mode != eFullscreenMode::FSMODE_NONE || !window_info_map.contains(window.get())))
+	    [[unlikely]] {
+		return {};
 	}
 
-	if (auto monitor = window->m_monitor.lock()) [[likely]] {
-		CBox box;
-		if (desired_mode == eFullscreenMode::FSMODE_FULLSCREEN) {
-			box = monitor->logicalBox();
+	if (desired_mode != eFullscreenMode::FSMODE_NONE) {
+		if (auto it = window_info_map.find(window.get()); it != window_info_map.end()) {
+			it->second.mode = desired_mode;
 		} else {
-			box           = window->m_workspace->space()->workArea(true);
-			auto reserved = window->getFullWindowReservedArea();
-			box.x        += reserved.topLeft.x;
-			box.y        += reserved.topLeft.y;
-			box.w        -= reserved.topLeft.x + reserved.bottomRight.x;
-			box.h        -= reserved.topLeft.y + reserved.bottomRight.y;
+			auto layout_box = window->layoutBox();
+			auto size       = layout_box.size();
+			auto floating   = window->isFloating();
+			if (auto target = window->layoutTarget(); !floating && target) [[likely]]
+				size = target->lastFloatingSize();
+			window_info_map.try_emplace(
+			    window.get(),
+			    WindowInfo{
+			        .position = layout_box.pos(),
+			        .size     = size,
+			        .floating = floating,
+			        .mode     = desired_mode,
+			    }
+			);
+			if (!floating) {
+				auto _ =
+				    Config::Actions::floatWindow(eTogglableAction::TOGGLE_ACTION_ENABLE, window);
+			}
 		}
-		g_layoutManager->setTargetGeom(box, target);
+		auto res = Config::Actions::fullscreenWindow(desired_mode, false, window);
+		if (res) [[likely]] {
+			if (auto monitor = window->m_monitor.lock()) [[likely]] {
+				if (auto target = window->layoutTarget()) [[likely]] {
+					CBox box;
+					if (desired_mode == eFullscreenMode::FSMODE_FULLSCREEN) {
+						box = monitor->logicalBox();
+					} else {
+						box           = window->m_workspace->space()->workArea(true);
+						auto reserved = window->getFullWindowReservedArea();
+						box.x        += reserved.topLeft.x;
+						box.y        += reserved.topLeft.y;
+						box.w        -= reserved.topLeft.x + reserved.bottomRight.x;
+						box.h        -= reserved.topLeft.y + reserved.bottomRight.y;
+					}
+					g_layoutManager->setTargetGeom(box, target);
+				}
+			}
+		}
+		return res;
 	}
-}
 
-void WindowManager::on_after_unfullscreen(const PHLWINDOW &window)
-{
-	auto it = window_info_map.find(window.get());
-	if (it == window_info_map.end() || it->second.mode == eFullscreenMode::FSMODE_NONE)
-		return;
-	auto info       = it->second;
-	it->second.mode = eFullscreenMode::FSMODE_NONE;
-	if (info.mode == eFullscreenMode::FSMODE_FULLSCREEN)
-		window->fullscreenPolicy().expectMaximizeEcho();
-	if (info.floating) {
-		if (auto target = window->layoutTarget()) [[likely]] {
-			target->rememberFloatingSize(info.size);
-			g_layoutManager->setTargetGeom(CBox{info.position, info.size}, target);
+	if (auto it = window_info_map.find(window.get()); it != window_info_map.end()) [[likely]] {
+		auto info = it->second;
+		window_info_map.erase(it);
+		auto _ = Config::Actions::fullscreenWindow(eFullscreenMode::FSMODE_NONE, false, window);
+		if (info.mode == eFullscreenMode::FSMODE_FULLSCREEN)
+			window->fullscreenPolicy().expectMaximizeEcho();
+		if (info.floating) {
+			if (auto target = window->layoutTarget()) [[likely]] {
+				target->rememberFloatingSize(info.size);
+				g_layoutManager->setTargetGeom(CBox{info.position, info.size}, target);
+			}
+		} else {
+			auto _ = Config::Actions::floatWindow(eTogglableAction::TOGGLE_ACTION_DISABLE, window);
+			if (auto target = window->layoutTarget()) [[likely]]
+				target->rememberFloatingSize(info.size);
 		}
-	} else {
-		auto _ = Config::Actions::floatWindow(eTogglableAction::TOGGLE_ACTION_DISABLE, window);
-		if (auto target = window->layoutTarget()) [[likely]]
-			target->rememberFloatingSize(info.size);
+		return {};
 	}
+
+	return Config::Actions::fullscreenWindow(desired_mode, false, window);
 }
 
 void WindowManager::on_key_press(IKeyboard::SKeyEvent e, Event::SCallbackInfo &info)

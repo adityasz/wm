@@ -54,7 +54,6 @@ public:
 
 	void on_open_window(const PHLWINDOW &window);
 	void on_touch_window(const PHLWINDOW &window, Desktop::eFocusReason);
-	void on_close_window(const PHLWINDOW &window);
 	void on_destroy_window(const PHLWINDOWREF &window);
 
 	void on_key_press(IKeyboard::SKeyEvent e, Event::SCallbackInfo &info);
@@ -66,10 +65,10 @@ public:
 	/// Focus the last used window of an app after moving it to the current
 	/// workspace if needed, or launch it.
 	ActionResult move_or_exec(const char *app_id, const char *command);
-
-	void
-	on_before_fullscreen(const PHLWINDOW &window, eFullscreenMode desired_mode, bool layout_aware);
-	void on_after_unfullscreen(const PHLWINDOW &window);
+	/// Toggle maximized/fullscreen. `mode` can be `FSMODE_{NONE,MAXIMIZED,FULLSCREEN}`.
+	ActionResult fullscreen(
+	    eFullscreenMode mode, bool toggle, const std::optional<PHLWINDOW> &window = std::nullopt
+	);
 
 	ActionResult dump_debug_info();
 
@@ -81,9 +80,8 @@ private:
 	AppEntryResult get_or_create_app_entry(std::string_view hl_class);
 	void           handle_window_switching(bool backwards);
 	void           handle_app_switching(bool backwards);
-	/// If `window` has a saved fullscreen mode in `window_info_map` and is
-	/// currently not fullscreened, re-apply the remembered mode (Hyprland
-	/// displaced it when another window got maximized/fullscreened).
+	/// If `window` exists in `window_info_map` and is currently not
+	/// fullscreened, re-apply the remembered mode (Hyprland displaced it).
 	void           maybe_restore_fullscreen(const PHLWINDOW &window) const;
 	std::variant<PHLWINDOW, ActionResult>
 	find_window_or_spawn(const char *app_id, const char *command);

@@ -11,7 +11,7 @@ using Hyprutils::Math::Vector2D;
 
 export namespace wm {
 
-/// Saved pre-fullscreen geometry and state for an open window.
+/// Saved pre-fullscreen geometry and state for a window fullscreened via `wm.fullscreen`.
 struct WindowInfo {
 	/// Window position before entering fullscreen/maximized mode.
 	Vector2D        position;
@@ -19,7 +19,7 @@ struct WindowInfo {
 	Vector2D        size;
 	/// Whether the window was floating before entering fullscreen/maximized mode.
 	bool            floating;
-	/// Active or displaced fullscreen mode (`FSMODE_NONE` if not fullscreened).
+	/// Active or displaced fullscreen mode (`FSMODE_MAXIMIZED` or `FSMODE_FULLSCREEN`).
 	eFullscreenMode mode;
 };
 
