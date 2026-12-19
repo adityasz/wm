@@ -512,7 +512,8 @@ struct CDragStateController_updateDragWindow : Hook<CDragStateController_updateD
 					    it != window_manager->window_info_map.end()) {
 						auto mouse_coords   = g_pInputManager->getMouseCoordsInternal();
 						auto final_size     = it->second.size;
-						auto was_fullscreen = it->second.mode == eFullscreenMode::FSMODE_FULLSCREEN;
+						auto was_fullscreen = it->second.mode
+						                      == eFullscreenMode::FSMODE_FULLSCREEN;
 						auto box            = target->position();
 						auto [ox, oy]       = box.pos();
 						auto [fs_w, fs_h]   = box.size();

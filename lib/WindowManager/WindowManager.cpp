@@ -280,8 +280,8 @@ WindowManager::fullscreen(eFullscreenMode mode, bool toggle, const std::optional
 		desired_mode = mode;
 
 	if (curr_mode == desired_mode
-	    && (desired_mode != eFullscreenMode::FSMODE_NONE || !window_info_map.contains(window.get())))
-	    [[unlikely]] {
+	    && (desired_mode != eFullscreenMode::FSMODE_NONE
+	        || !window_info_map.contains(window.get()))) [[unlikely]] {
 		return {};
 	}
 

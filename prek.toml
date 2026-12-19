@@ -1,0 +1,9 @@
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "clang-format"
+name = "clang-format"
+language = "system"
+entry = "clang-format -i"
+types_or = ["c", "c++"]
