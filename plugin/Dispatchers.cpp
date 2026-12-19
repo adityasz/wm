@@ -81,12 +81,12 @@ static int lua_wm_fullscreen_factory(lua_State *L)
 template <lua_CFunction F, ComptimeString Name>
 static int lua_wm_dispatch_factory(lua_State *L)
 {
-	if (!lua_istable(L, 1)) [[unlikely]] {
-		static constexpr auto err = Name + ": expected a table {{class=, cmd=}}";
+	if (!lua_isstring(L, 1) || !lua_isstring(L, 2)) [[unlikely]] {
+		static constexpr auto err = Name + ": expected two strings (app_id, command)";
 		return Config::Lua::configError(L, err.str);
 	}
-	lua_getfield(L, 1, "class");
-	lua_getfield(L, 1, "cmd");
+	lua_pushvalue(L, 1);
+	lua_pushvalue(L, 2);
 	lua_pushcclosure(L, F, 2);
 	return 1;
 }
