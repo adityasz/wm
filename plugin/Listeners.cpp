@@ -9,6 +9,7 @@ import hyprland.globals;
 import hyprland.render;
 
 import globals;
+import wm.Layout;
 
 /// https://wiki.hypr.land/Configuring/Advanced-and-Cool/Expanding-functionality/#events
 void register_listeners()
@@ -17,7 +18,10 @@ void register_listeners()
 	    [](const PHLWINDOW &w) { window_manager->on_open_window(w); }
 	);
 	static auto active_window = Event::bus()->m_events.window.active.listen(
-	    [](const PHLWINDOW &w, Desktop::eFocusReason r) { window_manager->on_touch_window(w, r); }
+	    [](const PHLWINDOW &w, Desktop::eFocusReason r) {
+		    window_manager->on_touch_window(w, r);
+		    wm::activate_window_in_layout(w);
+	    }
 	);
 	static auto destroy_window = Event::bus()->m_events.window.destroy.listen(
 	    [](const PHLWINDOWREF &w) { window_manager->on_destroy_window(w); }

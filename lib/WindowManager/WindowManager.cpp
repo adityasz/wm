@@ -47,24 +47,29 @@ WindowManager::resolve_app_id(std::string_view hl_class)
 		// unless the plugin was loaded with windows already open
 		absl::flat_hash_map<const char *, AppStuff> new_stuff_map;
 		new_stuff_map.reserve(app_id_to_stuff_map.capacity());
+		std::vector<const char *> new_history;
+		new_history.reserve(app_id_focus_history.size());
 		for (auto &app_id : app_id_focus_history) {
 			auto [app_id_new, name] = app_switcher.app_info_loader.get_app_info(app_id);
-			if (app_id_new) [[likely]] {
-				auto [it, _] = new_stuff_map.emplace(
-				    app_id_new, std::move(app_id_to_stuff_map.find(app_id)->second)
-				);
-				it->second.icon_texture = app_switcher.load_app_icon(app_id_new);
-				app_id_pool.remove(app_id);
-				app_id = app_id_new;
+			auto old_it             = app_id_to_stuff_map.find(app_id);
+			if (old_it == app_id_to_stuff_map.end()) [[unlikely]]
+				continue;
+			const char *key     = app_id_new ? app_id_new : app_id;
+			auto [it, inserted] = new_stuff_map.emplace(key, std::move(old_it->second));
+			if (inserted) {
+				it->second.icon_texture =
+				    app_id_new ? app_switcher.load_app_icon(app_id_new) : std::monostate{};
+				new_history.push_back(key);
 			} else {
-				auto [it, _] = new_stuff_map.emplace(
-				    app_id, std::move(app_id_to_stuff_map.find(app_id)->second)
-				);
-				it->second.icon_texture = std::monostate{};
+				for (auto &w : old_it->second.windows)
+					it->second.windows.push_back(std::move(w));
 			}
+			if (app_id_new) [[likely]]
+				app_id_pool.remove(app_id);
 		}
-		app_id_to_stuff_map = std::move(new_stuff_map);
-		app_switcher.dirty  = false;
+		app_id_focus_history = std::move(new_history);
+		app_id_to_stuff_map  = std::move(new_stuff_map);
+		app_switcher.dirty   = false;
 	}
 	auto [app_id, name]                   = app_switcher.app_info_loader.get_app_info(hl_class);
 	DesktopFileStatus desktop_file_status = DesktopFileStatus::HasDesktopFile;
@@ -158,12 +163,16 @@ void WindowManager::on_touch_window(const PHLWINDOW &window, Desktop::eFocusReas
 		return;
 	}
 	auto [app_id, _, _] = resolve_app_id(window->metadata().initialAppID());
-	auto &windows       = app_id_to_stuff_map.find(app_id)->second.windows;
-	auto  app_id_it     = std::ranges::find(app_id_focus_history, app_id);
-	assert(app_id_it != app_id_focus_history.end());
-	std::rotate(app_id_focus_history.begin(), app_id_it, app_id_it + 1);
+	auto map_it         = app_id_to_stuff_map.find(app_id);
+	if (map_it == app_id_to_stuff_map.end()) [[unlikely]]
+		return;
+	auto &windows   = map_it->second.windows;
+	auto  app_id_it = std::ranges::find(app_id_focus_history, app_id);
+	if (app_id_it != app_id_focus_history.end()) [[likely]]
+		std::rotate(app_id_focus_history.begin(), app_id_it, app_id_it + 1);
 	auto window_it = std::ranges::find(windows, window);
-	std::rotate(windows.begin(), window_it, window_it + 1);
+	if (window_it != windows.end()) [[likely]]
+		std::rotate(windows.begin(), window_it, window_it + 1);
 	maybe_restore_fullscreen(window);
 #ifdef BETTER_FLOATING_BEHAVIOR
 	if (reason != Desktop::FOCUS_REASON_FFM)
@@ -213,7 +222,15 @@ WindowManager::find_window_or_spawn(const char *app_id, const char *command)
 		    eActionErrorCode::EXECUTION_FAILED
 		);
 	}
-	return it->second.windows.front().lock();
+	for (auto &wref : it->second.windows) {
+		if (auto w = wref.lock()) [[likely]]
+			return w;
+	}
+	return actionError(
+	    std::format("No live window for {}", app_id),
+	    eActionErrorLevel::ERROR,
+	    eActionErrorCode::NOT_FOUND
+	);
 }
 
 ActionResult WindowManager::focus_or_exec(const char *app_id, const char *command)
@@ -279,15 +296,16 @@ WindowManager::fullscreen(eFullscreenMode mode, bool toggle, const std::optional
 	else
 		desired_mode = mode;
 
+	auto info_it = window_info_map.find(window.get());
 	if (curr_mode == desired_mode
 	    && (desired_mode != eFullscreenMode::FSMODE_NONE
-	        || !window_info_map.contains(window.get()))) [[unlikely]] {
+	        || info_it == window_info_map.end())) [[unlikely]] {
 		return {};
 	}
 
 	if (desired_mode != eFullscreenMode::FSMODE_NONE) {
-		if (auto it = window_info_map.find(window.get()); it != window_info_map.end()) {
-			it->second.mode = desired_mode;
+		if (info_it != window_info_map.end()) {
+			info_it->second.mode = desired_mode;
 		} else {
 			auto layout_box = window->layoutBox();
 			auto size       = layout_box.size();
@@ -312,10 +330,10 @@ WindowManager::fullscreen(eFullscreenMode mode, bool toggle, const std::optional
 		if (res) [[likely]] {
 			if (auto monitor = window->m_monitor.lock()) [[likely]] {
 				if (auto target = window->layoutTarget()) [[likely]] {
-					CBox box;
-					if (desired_mode == eFullscreenMode::FSMODE_FULLSCREEN) {
-						box = monitor->logicalBox();
-					} else {
+					CBox box = monitor->logicalBox();
+					if (desired_mode != eFullscreenMode::FSMODE_FULLSCREEN
+					    && window->m_workspace
+					    && window->m_workspace->space()) [[likely]] {
 						box           = window->m_workspace->space()->workArea(true);
 						auto reserved = window->getFullWindowReservedArea();
 						box.x        += reserved.topLeft.x;
@@ -330,9 +348,9 @@ WindowManager::fullscreen(eFullscreenMode mode, bool toggle, const std::optional
 		return res;
 	}
 
-	if (auto it = window_info_map.find(window.get()); it != window_info_map.end()) [[likely]] {
-		auto info = it->second;
-		window_info_map.erase(it);
+	if (info_it != window_info_map.end()) [[likely]] {
+		auto info = info_it->second;
+		window_info_map.erase(info_it);
 		auto _ = Config::Actions::fullscreenWindow(eFullscreenMode::FSMODE_NONE, false, window);
 		if (info.mode == eFullscreenMode::FSMODE_FULLSCREEN)
 			window->fullscreenPolicy().expectMaximizeEcho();

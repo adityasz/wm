@@ -35,6 +35,7 @@ import hyprutils.math;
 import hyprutils.memory;
 
 import globals;
+import wm.Layout;
 
 using std::uint16_t;
 using Config::Actions::ActionResult;
@@ -505,42 +506,68 @@ struct CDragStateController_updateDragWindow : Hook<CDragStateController_updateD
 
 	static bool fn(Layout::Supplementary::CDragStateController *thisptr)
 	{
-		if (thisptr->dragThresholdReached()) {
-			if (auto target = thisptr->target()) {
-				if (auto window = target->window()) {
-					if (auto it = window_manager->window_info_map.find(window.get());
-					    it != window_manager->window_info_map.end()) {
-						auto mouse_coords   = g_pInputManager->getMouseCoordsInternal();
-						auto final_size     = it->second.size;
-						auto was_fullscreen = it->second.mode
-						                      == eFullscreenMode::FSMODE_FULLSCREEN;
-						auto box            = target->position();
-						auto [ox, oy]       = box.pos();
-						auto [fs_w, fs_h]   = box.size();
-						Vector2D final_pos{
-						    fs_w > 0
-						        ? mouse_coords.x - ((mouse_coords.x - ox) / fs_w) * final_size.x
-								: ox,
-						    fs_h > 0
-						        ? mouse_coords.y - ((mouse_coords.y - oy) / fs_h) * final_size.y
-								: oy,
-						};
-						window_manager->window_info_map.erase(it);
-						if (Fullscreen::controller()->isFullscreen(window)) {
-							auto _ = Config::Actions::fullscreenWindow(
-							    eFullscreenMode::FSMODE_NONE, false, window
-							);
-						}
-						if (was_fullscreen)
-							window->fullscreenPolicy().expectMaximizeEcho();
-						if (!window->isFloating()) {
-							auto _ = Config::Actions::floatWindow(
-							    Config::Actions::eTogglableAction::TOGGLE_ACTION_ENABLE, window
-							);
-						}
-						g_layoutManager->setTargetGeom(CBox{final_pos, final_size}, target);
-					}
+		if (!thisptr->dragThresholdReached() || thisptr->mode() != MBIND_MOVE)
+			return original(thisptr);
+
+		auto target = thisptr->target();
+		if (!target)
+			return original(thisptr);
+		auto window = target->window();
+		if (!window)
+			return original(thisptr);
+
+		if (window->isFloating() && window_manager->window_info_map.empty())
+			return original(thisptr);
+
+		auto can_drag_float = [&]() {
+			return !window->m_workspace
+			       || !Fullscreen::controller()->hasFullscreen(window->m_workspace)
+			       || Fullscreen::controller()->isFullscreen(window)
+			       || window->isAllowedOverFullscreen();
+		};
+
+		auto float_at_cursor = [&](Vector2D final_size, bool was_fullscreen) {
+			auto mouse_coords = g_pInputManager->getMouseCoordsInternal();
+			auto box          = target->position();
+			if (final_size.x <= 0 || final_size.y <= 0)
+				final_size = box.size() * 0.75;
+			auto [ox, oy]     = box.pos();
+			auto [fs_w, fs_h] = box.size();
+			Vector2D final_pos{
+			    fs_w > 0 ? mouse_coords.x - ((mouse_coords.x - ox) / fs_w) * final_size.x : ox,
+			    fs_h > 0 ? mouse_coords.y - ((mouse_coords.y - oy) / fs_h) * final_size.y : oy,
+			};
+			if (Fullscreen::controller()->isFullscreen(window)) {
+				auto _ = Config::Actions::fullscreenWindow(
+				    eFullscreenMode::FSMODE_NONE, false, window
+				);
+			}
+			if (was_fullscreen)
+				window->fullscreenPolicy().expectMaximizeEcho();
+			if (!window->isFloating()) {
+				g_layoutManager->changeFloatingMode(target);
+				Desktop::windowState()->raise(window);
+			}
+			g_layoutManager->setTargetGeom(CBox{final_pos, final_size}, target);
+		};
+
+		if (!window_manager->window_info_map.empty()) {
+			if (auto it = window_manager->window_info_map.find(window.get());
+			    it != window_manager->window_info_map.end()) {
+				if (can_drag_float()) {
+					auto final_size     = it->second.size;
+					bool was_fullscreen = it->second.mode == eFullscreenMode::FSMODE_FULLSCREEN;
+					window_manager->window_info_map.erase(it);
+					float_at_cursor(final_size, was_fullscreen);
 				}
+				return original(thisptr);
+			}
+		}
+
+		if (!window->isFloating()) {
+			if (auto *layout = wm::get_layout_for_workspace(window->m_workspace);
+			    layout && layout->is_sole_tiled_target(target) && can_drag_float()) {
+				float_at_cursor(target->lastFloatingSize(), false);
 			}
 		}
 

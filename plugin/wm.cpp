@@ -4,6 +4,7 @@ import hyprland.config;
 import hyprland.plugins;
 import hyprland.render;
 
+import wm.Layout;
 import wm.Support.Utils;
 import wm.WindowManager;
 
@@ -13,6 +14,8 @@ import hooks;
 import listeners;
 
 using namespace wm;
+
+static void *plugin_handle = nullptr;
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wreturn-type-c-linkage"
@@ -46,6 +49,10 @@ std::tuple<std::string, std::string, std::string, std::string> pluginInit(void *
 		abort_init<"failed to register dispatchers">(handle);
 	if (!register_hooks(handle)) [[unlikely]]
 		abort_init<"failed to register hooks">(handle);
+	if (!register_layout(handle)) [[unlikely]]
+		abort_init<"failed to register layout">(handle);
+
+	plugin_handle = handle;
 
 	HyprlandAPI::reloadConfig();
 
@@ -53,4 +60,8 @@ std::tuple<std::string, std::string, std::string, std::string> pluginInit(void *
 }
 
 extern "C" [[gnu::visibility("default")]] void pluginExit()
-{ g_pHyprRenderer->m_context.m_pass.removeAllOfType(AppSwitcherPassElement::pass_name); }
+{
+	if (plugin_handle)
+		unregister_layout(plugin_handle);
+	g_pHyprRenderer->m_context.m_pass.removeAllOfType(AppSwitcherPassElement::pass_name);
+}

@@ -86,7 +86,7 @@ wm_add_library(Hyprutils
 find_package(LLVM REQUIRED CONFIG)
 llvm_map_components_to_libnames(llvm_libs support)
 
-set(llvm_headers ADT/SmallVector.h ADT/StringRef.h ADT/SmallString.h ADT/Twine.h ADT/STLExtras.h Support/Allocator.h Support/FileSystem.h Support/Path.h Support/StringSaver.h)
+set(llvm_headers ADT/DenseMap.h ADT/PointerUnion.h ADT/SmallVector.h ADT/StringRef.h ADT/SmallString.h ADT/Twine.h ADT/STLExtras.h Support/Allocator.h Support/Casting.h Support/FileSystem.h Support/Path.h Support/StringSaver.h)
 list(TRANSFORM llvm_headers PREPEND "${LLVM_INCLUDE_DIRS}/llvm/")
 cxxmgen("llvm.Support"
     OUTPUT "${GENERATED_MODULES_DIR}/llvm/Support.ixx"

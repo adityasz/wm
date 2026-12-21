@@ -24,6 +24,7 @@ target_link_libraries(wm
         AppSwitcher
         WindowSwitcher
         Support
+        Layout
         llvm_modules
         Hyprland
         nkutils-icons

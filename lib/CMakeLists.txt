@@ -1,5 +1,6 @@
 add_subdirectory(AppInfoLoader)
 add_subdirectory(AppSwitcher)
+add_subdirectory(Layout)
 add_subdirectory(Support)
 add_subdirectory(WindowManager)
 add_subdirectory(WindowSwitcher)

@@ -5,7 +5,6 @@ import hyprland.desktop;
 import hyprland.globals;
 import hyprland.output;
 import hyprland.plugins;
-import hyprland.protocols;
 import hyprutils.memory;
 
 import wm.Support.ComptimeString;
@@ -15,9 +14,9 @@ using Hyprutils::Memory::makeShared;
 
 export namespace wm {
 
-void focus_and_raise_window(
-    const PHLWINDOW &window, const CSharedPointer<CWLSurfaceResource> &pSurface = nullptr
-);
+extern bool (*on_before_focus_window)(const PHLWINDOW &);
+
+void focus_and_raise_window(const PHLWINDOW &window, bool activate_layout = true);
 
 template <ComptimeString FmtStr, typename... Args>
 [[noreturn]] void abort_init(void *handle, Args &&...fmt_args)
