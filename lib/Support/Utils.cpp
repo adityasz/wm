@@ -44,6 +44,8 @@ void focus_and_raise_window(
 	}
 	Desktop::windowState()->raise(window);
 	g_pInputManager->simulateMouseMovement();
+	if (auto monitor = window->m_monitor.lock())
+		Desktop::focusState()->rawMonitorFocus(monitor);
 }
 
 } // namespace wm
